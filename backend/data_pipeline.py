@@ -11,6 +11,7 @@ import time
 
 from backend.data_storage import (
     DATA_DIR,
+    DEMO_MODE,
     save_cleaned_data,
     save_filtered_data,
     load_csv_data
@@ -22,6 +23,14 @@ def get_cleaned_data():
     """Return cached URLhaus data or download fresh data."""
 
     cache_path = DATA_DIR / "cleaned_urls.csv"
+
+    if DEMO_MODE:
+        # Demonstration mode never calls the live API, even after cache expiry.
+        if not cache_path.is_file():
+            raise ValueError("Run python demo.py to create the sample dataset first.")
+        df = load_csv_data(cache_path)
+        df.attrs["downloaded_at"] = cache_path.stat().st_mtime
+        return df
 
     # Check whether the cache exists
     if cache_path.exists():
@@ -48,7 +57,7 @@ def get_cleaned_data():
 
     return df
 
-def run_pipeline(start_date=None, end_date=None, threat=None, tag=None, *, cleaned_data=None):
+def run_pipeline(start_date=None, end_date=None, threat=None, tag=None, *, cleaned_data=None, fetch_selection=None):
     """Filter and save URLhaus records from the supplied snapshot or cache."""
     df = get_cleaned_data() if cleaned_data is None else cleaned_data
 
@@ -57,7 +66,7 @@ def run_pipeline(start_date=None, end_date=None, threat=None, tag=None, *, clean
     filtered_df = filter_by_tag(filtered_df, tag)
     filtered_df = add_countries(filtered_df, DATA_DIR / "cache")
 
-    filtered_path = save_filtered_data(filtered_df)
+    filtered_path = save_filtered_data(filtered_df, fetch_selection=fetch_selection)
 
     print(f"Cleaned records: {len(df)}")
     print(f"Filtered records: {len(filtered_df)}")
