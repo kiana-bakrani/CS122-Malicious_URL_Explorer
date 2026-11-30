@@ -8,14 +8,15 @@
           href="{{ url_for('static', filename='style.css') }}">
     <script src="{{ url_for('static', filename='script.js') }}" defer></script>
 </head>
-<body>
+<body class="fetch-page">
 
 <main class="container">
     {% if demo_mode %}
     <p role="status">Sample data — demonstration only. Search uses generated records; no live URLhaus records are downloaded.</p>
     {% endif %}
-    <h1>Malicious URL Explorer</h1>
-    <p>Explore reported malware distribution URLs from the <a href="https://urlhaus.abuse.ch/api/#csv">URLhaus recent export</a>.</p>
+    <header class="app-heading">
+        <h1><span class="app-title-primary">Malicious URL</span> <span class="app-title-secondary">Explorer</span></h1>
+    </header>
     <p id="snapshot-status" role="status"{% if not downloaded_at %} hidden{% endif %}>
         Snapshot downloaded at
         <time id="snapshot-time"{% if downloaded_at %} datetime="{{ downloaded_at.isoformat() }}"{% endif %}>
@@ -32,6 +33,7 @@
             <button type="button" id="filter-toggle" aria-controls="filter-panel"
                     aria-expanded="true" hidden>Hide Filters</button>
             <button type="submit">Search</button>
+            <a href="/" class="reset-filters">Reset filters</a>
         </div>
         <div id="filter-panel" data-start-open="{{ 'true' if error else 'false' }}">
             <p id="date-help">Choose dates within the latest {{ max_date_days }} UTC calendar days, including today.</p>
@@ -58,7 +60,7 @@
                 {% for threat in threats %}
                 <option value="{{ threat }}"
                     {% if selected_threat == threat %}selected{% endif %}>
-                    {{ threat }}
+                    {{ threat | threat_label }}
                 </option>
                 {% endfor %}
             </select>
@@ -91,6 +93,11 @@
         <a href="{{ url_for('fetch_page', start_date=start_date, end_date=end_date, threat=selected_threat, tag=selected_tag, q=query) }}">Back to search</a>
     {% endif %}
 
+    {% if country_warning %}
+        <p class="warning" role="alert">{{ country_warning }}</p>
+    {% endif %}
+    <p id="fetch-loading" role="status" aria-live="polite" hidden>Loading records and resolving countries…</p>
+
     {% if error %}
         <p class="error">{{ error }}</p>
     {% endif %}
@@ -99,11 +106,25 @@
     <section class="results" id="preview">
         <div class="preview-header">
         <h2>{{ 'Data preview' if saved or query else 'Latest records' }}</h2>
+        <div class="preview-actions">
+        {% if snapshot_id %}
+            <a href="{{ url_for('download_fetch_csv', snapshot=snapshot_id) }}" class="results-link secondary-action">Download CSV</a>
+        {% endif %}
         {% if saved %}
         <a href="{{ url_for('results_page') }}" class="results-link">View Results</a>
         {% endif %}
         </div>
+        </div>
         <p><strong>{{ total_records }}</strong> matching records found.</p>
+        <dl class="selection-summary">
+            <div><dt>Dates (UTC)</dt><dd>{{ start_date }} to {{ end_date }}</dd></div>
+            <div><dt>URL query</dt><dd>{{ query or 'Any URL' }}</dd></div>
+            <div><dt>Threat</dt><dd>{{ selected_threat | threat_label }}</dd></div>
+            <div><dt>Tag</dt><dd>{{ 'All tags' if selected_tag == 'all' else selected_tag }}</dd></div>
+        </dl>
+        {% if snapshot_id %}
+        <p>{{ country_count }} with country codes · {{ unknown_count }} Unknown.</p>
+        {% endif %}
 
         {% if records %}
         <div class="table-wrapper">
@@ -113,27 +134,37 @@
                         <th>Date Added (UTC)</th>
                         <th>Defanged URL</th>
                         <th>Status</th>
-                        <th>Threat</th>
-                        <th>Tags</th>
-                        <th>Host</th>
                         <th>Country</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for record in records %}
-                    <tr>
+                    <tr class="record-row" data-details="record-{{ loop.index }}">
                         <td>{{ record.dateadded }}</td>
-                        <td class="url-cell">{{ record.defanged_url }}</td>
-                        <td>{{ record.url_status }}</td>
-                        <td>{{ record.threat }}</td>
-                        <td class="wrap-cell">{{ record.tags or '—' }}</td>
-                        <td class="wrap-cell">{{ record.hostname | replace('.', '[.]') if record.hostname else '—' }}</td>
+                        <td class="url-cell"><button type="button" class="record-open" aria-label="Show details for record {{ record.id }}" aria-haspopup="dialog">{{ record.defanged_url | replace('[.]', '.') }}</button></td>
+                        <td><span class="record-status {{ 'status-online' if record.url_status == 'online' else 'status-offline' }}">{{ record.url_status | capitalize }}</span></td>
                         <td>{{ record.country }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+        {% for record in records %}
+        <template id="record-{{ loop.index }}">
+            <dl class="record-fields">
+                <div><dt>Record ID</dt><dd>{{ record.id }}</dd></div>
+                <div><dt>Status</dt><dd><span class="record-status {{ 'status-online' if record.url_status == 'online' else 'status-offline' }}">{{ record.url_status | capitalize }}</span></dd></div>
+                <div class="record-url"><dt>Defanged URL</dt><dd>{{ record.defanged_url | replace('[.]', '.') }}</dd></div>
+                <div><dt>Host</dt><dd>{{ record.hostname or '—' }}</dd></div>
+                <div><dt>Hosting country</dt><dd>{{ country_names.get(record.country, record.country) }}</dd></div>
+                <div><dt>Date added (UTC)</dt><dd>{{ record.dateadded }}</dd></div>
+                <div><dt>Last online (UTC)</dt><dd>{{ record.last_online }}</dd></div>
+                <div><dt>Threat</dt><dd>{{ record.threat | threat_label }}</dd></div>
+                <div><dt>Tags</dt><dd>{{ record.tags or '—' }}</dd></div>
+                <div><dt>Reporter</dt><dd>{{ record.reporter or '—' }}</dd></div>
+            </dl>
+        </template>
+        {% endfor %}
         <nav class="preview-pagination" aria-label="Preview pages">
             {% if page > 1 %}
                 <a href="{{ url_for('fetch_page', page=page - 1, saved=1 if saved else 0, start_date=start_date, end_date=end_date, threat=selected_threat, tag=selected_tag, q=query, _anchor='preview') }}">Previous</a>
@@ -149,8 +180,16 @@
 
     </section>
     {% endif %}
-    <p><small><a href="https://db-ip.com">IP Geolocation by DB-IP</a></small></p>
+    <p class="fetch-attribution">Explore reported malware distribution URLs from the <a href="https://urlhaus.abuse.ch/api/#csv">URLhaus recent export</a>.</p>
+    <p class="fetch-attribution"><a href="https://db-ip.com">IP Geolocation by DB-IP</a></p>
 </main>
+<dialog id="record-details" aria-labelledby="record-details-title">
+    <header class="record-details-header">
+        <h2 id="record-details-title">Record details</h2>
+        <button type="button" id="record-close" aria-label="Close record details" autofocus>×</button>
+    </header>
+    <div id="record-details-content"></div>
+</dialog>
 
 </body>
 </html>

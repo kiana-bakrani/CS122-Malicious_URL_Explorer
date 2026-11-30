@@ -3,6 +3,28 @@ const tagSelect = document.querySelector("#tag");
 const tagHelp = document.querySelector("#tag-help");
 const snapshotStatus = document.querySelector("#snapshot-status");
 const snapshotTime = document.querySelector("#snapshot-time");
+const fetchForm = document.querySelector(".filter-form");
+const fetchLoading = document.querySelector("#fetch-loading");
+
+if (fetchForm && fetchLoading) {
+    const searchButton = fetchForm.querySelector('button[type="submit"]');
+    fetchForm.addEventListener("submit", (event) => {
+        if (fetchForm.getAttribute("aria-busy") === "true") {
+            event.preventDefault();
+            return;
+        }
+        fetchForm.setAttribute("aria-busy", "true");
+        searchButton.disabled = true;
+        searchButton.textContent = "Loading…";
+        fetchLoading.hidden = false;
+    });
+    window.addEventListener("pageshow", () => {
+        fetchForm.removeAttribute("aria-busy");
+        searchButton.disabled = false;
+        searchButton.textContent = "Search";
+        fetchLoading.hidden = true;
+    });
+}
 
 function showSnapshotTime(timestamp) {
     if (!timestamp || !snapshotTime || !snapshotStatus) {
@@ -158,4 +180,35 @@ if (tagSearch && tagSelect && tagHelp) {
     });
     endDate.addEventListener("change", refreshTags);
     updateEndDateBounds();
+}
+
+const recordDialog = document.querySelector("#record-details");
+const recordContent = document.querySelector("#record-details-content");
+let activeRecordRow;
+
+if (recordDialog && recordContent) {
+    document.querySelectorAll(".record-row").forEach((row) => {
+        row.addEventListener("click", () => {
+            activeRecordRow = row;
+            row.classList.add("record-selected");
+            recordContent.replaceChildren(
+                document.getElementById(row.dataset.details).content.cloneNode(true)
+            );
+            recordDialog.showModal();
+        });
+    });
+    document.querySelector("#record-close").addEventListener("click", () => recordDialog.close());
+    recordDialog.addEventListener("click", (event) => {
+        if (event.target === recordDialog) {
+            const bounds = recordDialog.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                event.clientY < bounds.top || event.clientY > bounds.bottom) {
+                recordDialog.close();
+            }
+        }
+    });
+    recordDialog.addEventListener("close", () => {
+        activeRecordRow?.classList.remove("record-selected");
+        activeRecordRow?.querySelector(".record-open").focus();
+    });
 }
