@@ -21,6 +21,19 @@ DNS_BUDGET_SECONDS = 8
 logger = logging.getLogger(__name__)
 
 
+def country_lookup_warning(cache_dir):
+    """Explain setup failures that prevent country lookup."""
+    if maxminddb is None:
+        return "Country lookup unavailable. Install dnspython and maxminddb. Unresolved countries will show Unknown."
+    database_path = Path(cache_dir) / "dbip-country-lite.mmdb"
+    try:
+        with maxminddb.open_database(str(database_path)):
+            pass
+    except (OSError, ValueError, maxminddb.InvalidDatabaseError):
+        return "Country lookup unavailable. The DB-IP database is missing or unreadable. Unresolved countries will show Unknown."
+    return None
+
+
 def resolve_country(host, database_path):
     try:
         addresses = [ip_address(host)]

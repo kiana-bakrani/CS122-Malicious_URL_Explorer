@@ -2,9 +2,10 @@ from collections import Counter
 import base64
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
+from hashlib import sha256
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
-from backend.country_lookup import add_countries
+from backend.country_lookup import add_countries, country_lookup_warning
 from backend.data_pipeline import run_pipeline, get_cleaned_data
 from backend.data_storage import DATA_DIR, DEMO_MODE, load_filtered_data
 from backend.filters import filter_by_date, filter_by_tag, filter_by_threat
@@ -20,6 +21,15 @@ app = Flask(
 
 MAX_DATE_DAYS = 30
 PREVIEW_PAGE_SIZE = 20
+
+
+@app.template_filter("threat_label")
+def threat_label(value):
+    return {
+        "c2": "Command and Control",
+        "malware_download": "Malware Download",
+        "all": "All threats",
+    }.get(value, value)
 app.config["SUMMARY_OUTPUT_DIR"] = SUMMARY_DIR
 
 
@@ -92,6 +102,9 @@ def fetch_page():
     page_count = 1
     first_record = 0
     last_record = 0
+    country_count = 0
+    unknown_count = 0
+    snapshot_id = None
     preview_requested = request.method == "GET" and request.args.get("saved") == "1"
 
     today = datetime.now(timezone.utc).date()
@@ -156,6 +169,13 @@ def fetch_page():
                     )
 
         if filtered_df is not None:
+            if preview_requested or request.method == "POST":
+                snapshot_id = filtered_df.attrs.get("snapshot_id") or sha256(
+                    filtered_df.to_csv(index=False).encode("utf-8")
+                ).hexdigest()
+                countries = filtered_df["country"].fillna("Unknown").astype(str).str.strip()
+                country_count = int(countries.str.fullmatch(r"[A-Z]{2}").sum())
+                unknown_count = len(countries) - country_count
             total_records = len(filtered_df)
             page_count = max(1, (total_records + PREVIEW_PAGE_SIZE - 1) // PREVIEW_PAGE_SIZE)
             page = min(page_count, max(1, request.args.get("page", 1, type=int)))
@@ -168,7 +188,13 @@ def fetch_page():
             if "country" not in preview_df:
                 preview_df["country"] = "Unknown"
             preview_df["country"] = preview_df["country"].fillna("Unknown").replace("", "Unknown")
-            preview_df["dateadded"] = preview_df["dateadded"].astype(str)
+            if snapshot_id is None:
+                country_count = int(preview_df["country"].astype(str).str.fullmatch(r"[A-Z]{2}").sum())
+                unknown_count = len(preview_df) - country_count
+            for column in ("dateadded", "last_online"):
+                preview_df[column] = (
+                    preview_df[column].dt.strftime("%Y-%m-%d %H:%M:%S").fillna("—")
+                )
             for column in ("hostname", "tags"):
                 preview_df[column] = preview_df[column].fillna("")
             records = preview_df.to_dict(orient="records")
@@ -182,6 +208,7 @@ def fetch_page():
     return render_template(
         "fetch.html",
         records=records,
+        country_names=country_display_names(),
         page=page,
         page_count=page_count,
         first_record=first_record,
@@ -190,7 +217,11 @@ def fetch_page():
         saved=preview_requested or request.method == "POST",
         query=query,
         total_records=total_records,
+        country_count=country_count,
+        unknown_count=unknown_count,
+        snapshot_id=snapshot_id,
         error=error,
+        country_warning=None if DEMO_MODE else country_lookup_warning(DATA_DIR / "cache"),
         downloaded_at=downloaded_at,
         threats=threats,
         tags=tags,
@@ -202,6 +233,21 @@ def fetch_page():
         earliest_date=earliest_date,
         end_date_min=end_date_min,
         selected_tag=selected_tag
+    )
+
+
+@app.get("/fetch/download")
+def download_fetch_csv():
+    try:
+        records = load_filtered_data()
+    except FileNotFoundError:
+        abort(404, description="Search and save records before downloading.")
+    if request.args.get("snapshot") != records.attrs["snapshot_id"]:
+        abort(409, description="The saved dataset changed. Run Search again before downloading.")
+    return send_file(
+        BytesIO(records.to_csv(index=False).encode("utf-8")),
+        mimetype="text/csv", as_attachment=True,
+        download_name="filtered_urls.csv", max_age=0,
     )
 
 
