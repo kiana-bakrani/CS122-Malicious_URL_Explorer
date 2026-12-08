@@ -15,8 +15,7 @@ Matplotlib time-series charts and a country comparison map help users interpret 
 
 ## Run the app on your laptop
 
-Use **Python 3.11 or newer**. Fresh setup was verified on macOS with Python 3.14.0; the project has also been tested with Python 3.13.9. Windows and Linux commands are provided but have not been tested on those operating systems.
-Install Python and Git first. The dependencies are pinned in `requirements.txt`.
+Use **Python 3.11 or newer**. Fresh setup was verified on macOS with Python 3.14.0; the project has also been tested with Python 3.13.9. Windows and Linux commands are provided but have not been tested on those operating systems. Install Python and Git first. The project dependencies are pinned in `requirements.txt`.
 Flask serves the app locally in your browser. Run all commands from the project directory
 and keep the terminal open while using the app.
 
@@ -29,8 +28,8 @@ Open Terminal (macOS/Linux) or PowerShell (Windows) in the folder where you want
 **macOS/Linux:**
 
 ```bash
-git clone https://github.com/kiana-bakrani/cs122-final-project.git
-cd cs122-final-project
+git clone https://github.com/kiana-bakrani/CS122-Malicious_URL_Explorer.git
+cd CS122-Malicious_URL_Explorer
 python3 --version
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
@@ -41,8 +40,8 @@ curl --fail --location https://raw.githubusercontent.com/nvkelso/natural-earth-v
 The commands above are for macOS and Linux. On Windows, use PowerShell:
 
 ```powershell
-git clone https://github.com/kiana-bakrani/cs122-final-project.git
-cd cs122-final-project
+git clone https://github.com/kiana-bakrani/CS122-Malicious_URL_Explorer.git
+cd CS122-Malicious_URL_Explorer
 py -3 --version
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -50,7 +49,7 @@ New-Item -ItemType Directory -Force data/cache
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson" -OutFile "data/cache/countries.geojson"
 ```
 
-Internet access is needed to install packages and download the map boundaries.
+These commands create an isolated Python virtual environment at `.venv` and install packages from `requirements.txt`. Later commands use that environment's Python directly, so you do not need to activate it. Internet access is needed to install packages and download the map boundaries.
 If the version check shows Python older than 3.11, install a newer Python before proceeding.
 
 ### 2. Choose sample data or live data
@@ -87,8 +86,7 @@ represent a live-data collection run. Stop the server with **Control+C**.
 
 1. Stop a running demo server with Control+C.
 2. Copy `.env.example` to `.env` (`cp .env.example .env` on macOS/Linux, or
-   `Copy-Item .env.example .env` in PowerShell). If `.env` already exists, edit it instead of overwriting it. Edit `.env` to contain
-   `URLHAUS_AUTH_KEY=your_key_here`. Get a free key through the
+   `Copy-Item .env.example .env` in PowerShell). If `.env` already exists, edit it instead of overwriting it. Set `URLHAUS_AUTH_KEY=your_key_here` in that file. Get a free key through the
    [URLhaus API page](https://urlhaus.abuse.ch/api/). Replace `your_key_here` with the actual key and save the file. Keep `.env` local and do not commit it to Git.
 3. Follow [Hosting-country lookup](#hosting-country-lookup-author-1) below to install the DB-IP country database.
    Return here after the database verification succeeds. Without it, newly collected country values can remain `Unknown`.
@@ -112,7 +110,7 @@ Once Flask prints its local address, open [http://127.0.0.1:5124/](http://127.0.
 
 Choose your search/date/threat/tag settings, click **Search**, then **View Results**. Search saves the complete matching dataset to `data/filtered_urls.csv`. Downloads reuse a five-minute cache; country lookup may still leave some records `Unknown` even with a working database.
 
-If someone shares an existing `data/filtered_urls.csv`, place it in your project's `data/` folder and open `/results` to analyze it without a new download or key. Copy its matching `filtered_urls.metadata.json` too to preserve the original Fetch settings.
+Live data requires the user's own URLhaus Auth-Key; the project does not include a shared key or staged live cache. For a no-key walkthrough, use the invented sample dataset in the Sample data option. If an evaluator is given a saved dataset, place `filtered_urls.csv` in the project's `data/` folder and open `/results` without making a new API request. Copy its matching `filtered_urls.metadata.json` too to preserve the original Fetch settings. Without that file, the CSV can still be analyzed, but the original Fetch selections are unavailable.
 
 ### 3. Stop and restart
 
@@ -243,7 +241,7 @@ one snapshot, rather than repeated timestamped status observations. The
 
 ## Data Source and Access
 
-The live data source is the [URLhaus Community API](https://urlhaus.abuse.ch/api/). Its recent export covers URLs added within the past 30 days, so available date filters will reflect the downloaded coverage. Access requires a free abuse.ch Auth-Key stored in local configuration and excluded from Git. The application uses a five-minute snapshot cache.
+The live data source is the [URLhaus Community API](https://urlhaus.abuse.ch/api/). Its recent export covers URLs added within the past 30 days, so available date filters will reflect the downloaded coverage. Live access requires the free abuse.ch Auth-Key configured in `.env` as described above; `.env` is local and must not be committed. The application uses a five-minute snapshot cache.
 
 URLhaus focuses on malware distribution URLs; the threat field may offer limited variety, so malware tags provide additional comparison categories. The application processes metadata and displays URLs as defanged text without fetching their contents.
 
