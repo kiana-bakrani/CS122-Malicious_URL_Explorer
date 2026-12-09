@@ -201,43 +201,56 @@ Each Search replaces the active saved selection. Results and CSV downloads use a
 
 CSV columns: `id`, `dateadded`, `url`, `url_status`, `last_online`, `threat`, `tags`, `urlhaus_link`, `reporter`, `hostname`, `defanged_url`, and `country`. The original URL is retained alongside a defanged version containing `[.]`; missing timestamps are blank.
 
-### Data Analysis and Visualization (Author #2)
+### Data Analysis, Visualization, and Results Page (Author #2)
 
 **Author: Kiana Bakrani**
 
-pandas prepares a copy of the saved records, parses reporting dates in UTC, removes
-duplicate known IDs, and groups records by country, threat, tag, and reporting day.
-Unknown countries remain in the analysis rather than being assigned a location.
-Daily counts represent reporting to URLhaus, not when attacks began. Zero-count
-days between the first and last valid reporting dates are included.
+#### Data preparation and analysis
 
-Offline percentage is `offline / (online + offline) * 100`. Unknown statuses are
-excluded from that denominator. The interface shows N/A if no known status exists.
-Filtering to offline records necessarily gives 100% offline for that selection.
-These are saved observations, not live availability checks.
+- Read the saved Fetch selection and use pandas to prepare a copy without changing the source CSV. Reporting dates are normalized to UTC, duplicate known record IDs are removed, and missing country/status information is handled explicitly.
+- Group URL records by hosting country, threat category, malware tag, and reporting day. Daily additions describe when records were reported to URLhaus, not when attacks began. Zero-count days between the first and last valid reporting dates are included.
+- Calculate online, offline, and unknown-status counts. Offline percentage is `offline / (online + offline) * 100`; unknown statuses are excluded from the denominator. Results displays N/A if no known status is available.
+- Use NumPy's `polyfit(days, counts, 1)` to calculate an overall linear trend for daily totals. The trend describes the current country/status selection and is not a forecast. Large reporting spikes can dominate the fit, and fitted values can fall below zero even though actual counts cannot.
 
-NumPy fits a straight line to daily totals using `np.polyfit(days, counts, 1)`.
-The dashed line describes the overall country/status selection, including when
-separate threat or tag lines are shown. It is descriptive, not a forecast; large
-reporting spikes can dominate the fit. Fitted values can be negative even though
-actual URL counts cannot. A weak fit should not be interpreted as evidence of a
-reliable trend in all malicious activity.
+#### Time series and country map
 
-Matplotlib produces the time series and a world choropleth map. Time-series lines
-can show totals, threat categories, or up to ten frequent malware tags. Tags can
-overlap because one record may have several tags. The map compares all countries
-under the status filter, outlines the selected country, and uses a fixed
-logarithmic scale. Unknown or unmapped locations are counted separately.
+- Generate labeled Matplotlib time-series charts with UTC reporting dates, daily counts, and a dashed overall trend. Users can display totals or separate lines by threat category or up to ten frequent malware tags. Tag groups can overlap because a record may contain several tags.
+- Generate a Matplotlib country comparison map using Natural Earth boundaries and the country codes supplied by Author #1's DB-IP lookup. The map retains all countries under the chosen status filter and outlines the selected country in orange.
+- Use a fixed logarithmic color scale so smaller counts remain distinguishable beside a dominant country. Positive counts are blue; countries with zero records in the status selection are gray. The scale is based on the full saved dataset and does not rescale when country/status controls change.
+- Use pycountry to display readable country names independently of map coverage. The country dropdown lists only locations present in the saved dataset, includes their counts before status filtering, and puts the most common countries first. Unknown and unmapped locations are reported separately from mapped counts.
 
-Results supports country/status filtering, chart switching, grouping, PNG plot
-downloads, and five summary tables: country, threat, tag, daily additions, and status.
-Tables can be downloaded individually or saved together under `data/summaries/`
-(`data/demo/summaries/` in sample mode). CSV summaries and statistics are
-country/status-filtered even when the map displays the all-country comparison.
+Hosting countries identify infrastructure locations, not attacker locations. Map values are URL-record counts, not unique server counts or population-adjusted rates.
 
-Online-duration estimates are **not implemented**: the current pipeline stores
-one snapshot, rather than repeated timestamped status observations. The
-`last_online` field alone is not a complete online lifetime.
+#### Results controls and workflow
+
+1. Open **View Results** after a Fetch search, or open `/results` to analyze an existing saved CSV. Review the record count and reporting dates; expand **Dataset details & Fetch selections** for the original search settings when matching metadata is available.
+2. Choose **Hosting country** and **URL status**, a chart type, and time-series grouping where applicable. Click **Apply filters** to update the view. **Reset** restores the complete saved Fetch selection without changing its CSV.
+3. Review the summary statistics and chart. Country selection filters statistics and time series; on the map it adds an outline while retaining other countries for comparison. The status filter applies to both views.
+4. Expand the explanations for help interpreting statistics, reporting dates, trends, or logarithmic map colors. Empty selections show a clear message; the comparison map can remain visible even when the chosen country has no matching records.
+5. Return to Fetch to change the underlying URL search, dates, threat, or source tag selection. Results cannot restore records excluded by Fetch.
+
+Status values describe the saved snapshot, not live availability. Filtering to offline records necessarily produces 100% offline within that selection. Online-duration estimates are **not implemented**: repeated timestamped status observations would be required, and `last_online` alone does not establish a complete lifetime.
+
+#### Exports and local summary storage
+
+- **Save Plot (PNG)** downloads the exact displayed chart, including the selected grouping or comparison-map outline.
+- Expand **Export summaries** to download individual CSV tables for country, threat, tag, daily additions, or status. These summaries use the selected country/status even when the map shows all countries.
+- **Save summaries locally** writes all five CSV tables on the Flask computer, replacing previous files with the same names. Viewing Results does not write files, and empty selections do not overwrite existing summaries.
+
+| Output | Location or delivery |
+| --- | --- |
+| Displayed plot | Browser PNG download |
+| Individual summary table | Browser CSV download |
+| Five locally saved summary tables | `data/summaries/` in live mode |
+| Sample-mode summary tables | `data/demo/summaries/` |
+
+Generated data and summaries remain excluded from Git. Unknown offline percentages are blank in CSV exports rather than being represented as zero.
+
+#### Fetch integration and reproducibility
+
+Results reads the complete saved selection, including records beyond Fetch's visible preview. Matching Fetch metadata provides its original filters and save time; older or imported CSVs remain usable without invented selection details. Snapshot checks prevent summary downloads or local saves from silently using a replacement dataset while an older Results page is open.
+
+I contributed automated analysis, chart, interface, export, and integration tests, along with the Mac setup instructions and isolated sample-data mode. Sample mode generates clearly labeled invented records under `data/demo/`, supports both pages without a live API key, and leaves real project data unchanged.
 
 ## Data Source and Access
 
